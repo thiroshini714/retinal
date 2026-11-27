@@ -1,0 +1,10 @@
+# Minimal set to run the Streamlit app with an exported model (CPU is fine).
+torch>=2.3
+torchvision>=0.18
+numpy>=1.26
+pandas>=2.1
+scikit-learn>=1.4
+matplotlib>=3.8
+pillow>=10.0
+pyyaml>=6.0
+streamlit>=1.36

@@ -1,0 +1,95 @@
+# Experiment registry. Each experiment has a unique id and runs (and resumes) independently,
+# so the plan can be spread across several Colab sessions.
+#
+#   data: tuning_subset  -> patient-grouped, class-stratified subset of the training split (preliminary tuning)
+#   data: full_train     -> all permitted original training data (final models)
+#   final: true          -> the only experiments ever evaluated on the official test set
+#   inherit_best: <group> -> copy the hyperparameters of the best-validated run of that group
+#                           (selection uses validation macro-F1 only, never test data)
+
+defaults:
+  custom_cnn:
+    model: custom_cnn
+    channels: [32, 64, 128, 256]
+    fc_hidden: 256
+    activation: relu
+    batch_norm: true
+    dropout: 0.5
+    weight_decay: 1.0e-4
+    optimizer: adam
+    lr: 1.0e-3
+    batch_size: 64
+    loss: weighted_ce
+    epochs: 8
+    early_stopping: false
+  transfer:
+    pretrained: imagenet
+    head_dropout: 0.3
+    weight_decay: 1.0e-4
+    optimizer: adam
+    batch_size: 64
+    loss: weighted_ce
+    early_stopping: true
+
+groups:
+  # Stage A - custom CNN: batch size x learning rate (PDF section 4)
+  cnn_grid:
+    base: custom_cnn
+    data: tuning_subset
+    grid:
+      batch_size: [32, 64, 128]
+      lr: [1.0e-2, 1.0e-3, 1.0e-4]
+
+  # Stage B - activation functions (PDF section 4)
+  cnn_activation:
+    base: custom_cnn
+    data: tuning_subset
+    inherit_best: cnn_grid
+    grid:
+      activation: [relu, leaky_relu, elu]
+
+  # Stage C - loss functions (PDF section 4)
+  cnn_loss:
+    base: custom_cnn
+    data: tuning_subset
+    inherit_best: cnn_activation
+    grid:
+      loss: [ce, weighted_ce, label_smoothing]
+
+  # Stage D - regularisation ablation: BatchNorm, Dropout, L2, Early Stopping (PDF section 6)
+  cnn_regularisation:
+    base: custom_cnn
+    data: tuning_subset
+    inherit_best: cnn_loss
+    epochs: 15
+    variants:
+      none:      {batch_norm: false, dropout: 0.0, weight_decay: 0.0,    early_stopping: false}
+      bn:        {batch_norm: true,  dropout: 0.0, weight_decay: 0.0,    early_stopping: false}
+      dropout:   {batch_norm: false, dropout: 0.5, weight_decay: 0.0,    early_stopping: false}
+      l2:        {batch_norm: false, dropout: 0.0, weight_decay: 1.0e-4, early_stopping: false}
+      all:       {batch_norm: true,  dropout: 0.5, weight_decay: 1.0e-4, early_stopping: false}
+      all_es:    {batch_norm: true,  dropout: 0.5, weight_decay: 1.0e-4, early_stopping: true}
+
+  # Stage E - final custom CNN on all permitted training data
+  cnn_final:
+    base: custom_cnn
+    data: full_train
+    inherit_best: cnn_regularisation
+    final: true
+    variants:
+      final: {epochs: 30, early_stopping: true}
+
+  # Stage F - transfer learning: 4 architectures x {frozen feature extractor, full fine-tuning} (PDF section 5)
+  transfer:
+    base: transfer
+    data: full_train
+    final: true
+    variants:
+      resnet18_frozen:        {model: resnet18,     mode: frozen,   lr: 1.0e-3, epochs: 10}
+      resnet18_finetune:      {model: resnet18,     mode: finetune, lr: 1.0e-4, epochs: 15}
+      vgg16_frozen:           {model: vgg16,        mode: frozen,   lr: 1.0e-3, epochs: 10}
+      vgg16_finetune:         {model: vgg16,        mode: finetune, lr: 1.0e-4, epochs: 15, batch_size: 32}
+      mobilenet_v2_frozen:    {model: mobilenet_v2, mode: frozen,   lr: 1.0e-3, epochs: 10}
+      mobilenet_v2_finetune:  {model: mobilenet_v2, mode: finetune, lr: 1.0e-4, epochs: 15}
+      densenet121_frozen:     {model: densenet121,  mode: frozen,   lr: 1.0e-3, epochs: 10}
+      densenet121_finetune:   {model: densenet121,  mode: finetune, lr: 1.0e-4, epochs: 15, batch_size: 32}

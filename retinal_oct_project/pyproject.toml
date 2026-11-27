@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "retina_oct"
+version = "1.0.0"
+description = "Retinal disease detection (CNV, DME, DRUSEN, NORMAL) on the OCT2017 dataset"
+requires-python = ">=3.10"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+markers = [
+    "torch: needs PyTorch (skipped automatically when it is not installed)",
+    "dataset: needs the real OCT2017 manifest/cache in the work dir (integration, run in Colab)",
+]

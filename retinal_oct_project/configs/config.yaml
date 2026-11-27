@@ -1,0 +1,69 @@
+# Central configuration for the Retinal OCT project.
+# Every value here is a setting, not a result. Results are written to <work_dir>/results.
+
+paths:
+  # Root for everything large or slow to recreate (manifest, image cache, checkpoints, results).
+  # In Colab this should be on Google Drive so it survives disconnects.
+  # Override with the environment variable RETINA_OCT_WORK_DIR.
+  work_dir: /content/drive/MyDrive/retinal_oct_work
+  # Optional fast local copy of the image cache (Colab local SSD). Empty = read cache from work_dir.
+  local_cache_dir: /content/oct_cache
+
+dataset:
+  repo_id: chehablab/OCT2017
+  # Pin a commit hash after the first successful inspection for reproducibility.
+  # "main" is used until then; the actually resolved commit is recorded in results/dataset/acquisition.json.
+  revision: main
+  hub_split: null            # null = load every Hub split the repository exposes
+  # Column names. "auto" = detect from the actual schema (see data/schema.py). If detection fails,
+  # the pipeline stops and asks you to set the name explicitly - it never guesses silently.
+  image_column: auto
+  label_column: auto
+  original_split_column: auto   # metadata column holding the ORIGINAL train/test designation
+  patient_column: auto
+  image_id_column: auto
+  class_names: [CNV, DME, DRUSEN, NORMAL]   # official class names; order defines model output index
+
+splits:
+  seed: 42
+  val_fraction: 0.10           # carved from the ORIGINAL training split, grouped by patient
+  # How to handle patients found in BOTH the original training and testing splits.
+  # The official test set is NEVER modified. Options:
+  #   report_only        - keep everything, flag test metrics as possibly optimistic
+  #   exclude_from_train - drop the overlapping patients' images from train/val (logged, counted, reported)
+  # Leave as "undecided" so the pipeline stops after the audit and you choose with the audit in front of you.
+  overlap_policy: undecided
+  # If patient IDs cannot be verified, the pipeline stops. Setting this to true allows an image-level
+  # validation split instead; every report then states that patient-level separation is NOT verified.
+  allow_unverified_patient_split: false
+
+preprocessing:
+  image_size: 224              # confirm against "OCT dataset.ipynb" if it prescribes a size
+  resize_mode: squash          # squash (direct resize) | pad (letterbox to square, keeps aspect ratio)
+  augmentation:
+    rotation_degrees: 10
+    translate: 0.05
+    horizontal_flip: true      # no vertical flip: it would invert retinal layer order
+    brightness: 0.1
+    contrast: 0.1
+
+tuning:
+  subset_fraction: 0.20        # patient-grouped, class-stratified subset of the training split
+  subset_seed: 42
+
+training:
+  num_workers: 2
+  mixed_precision: true
+  early_stopping_patience: 4
+  scheduler: plateau           # ReduceLROnPlateau on validation loss
+  class_weighting: inverse_frequency   # legitimate imbalance handling; no image duplication
+  selection_metric: val_macro_f1
+
+numpy_nn:
+  input_size: 32               # real OCT images downsampled to 32x32 grayscale for the from-scratch MLP
+  samples_per_class_train: 1500
+  samples_per_class_val: 400
+  hidden_sizes: [128, 64]
+  epochs: 30
+  batch_size: 64
+  seed: 42
